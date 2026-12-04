@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: luxora
+      POSTGRES_PASSWORD: luxora
+      POSTGRES_DB: luxora
+    ports:
+      - "5433:5432"
+    volumes:
+      - luxora_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U luxora -d luxora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build: ./server
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://luxora:luxora@db:5432/luxora?schema=public
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+      SEED_DEMO_DATA: "true"
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    ports:
+      - "5173:80"
+    build:
+      context: ./client
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api/v1}
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  luxora_pg:

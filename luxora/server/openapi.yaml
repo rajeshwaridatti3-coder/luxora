@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: LUXORA Commerce API
+  version: 1.1.0
+  description: Customer storefront, checkout and protected administration API. All monetary values are integer paise.
+servers:
+  - url: http://localhost:4000/api/v1
+security: []
+paths:
+  /auth/register:
+    post:
+      summary: Register a customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name, email, password], properties: {name: {type: string}, email: {type: string, format: email}, password: {type: string, minLength: 10}}}
+      responses: {'201': {description: Created}, '400': {description: Validation error}, '409': {description: Email already registered}}
+  /auth/login:
+    post:
+      summary: Sign in a customer or administrator
+      responses: {'200': {description: Access token and user}, '401': {description: Invalid credentials}}
+  /auth/me:
+    get:
+      security: [{BearerAuth: []}]
+      summary: Get current account
+      responses: {'200': {description: Current user}, '401': {description: Unauthenticated}}
+  /categories:
+    get:
+      summary: List product categories
+      responses: {'200': {description: Categories}}
+  /products:
+    get:
+      summary: Search, filter, sort and paginate active products
+      parameters:
+        - {in: query, name: q, schema: {type: string}}
+        - {in: query, name: category, schema: {type: string}}
+        - {in: query, name: sort, schema: {type: string, enum: [newest, price-asc, price-desc, name]}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 40}}
+        - {in: query, name: featured, schema: {type: boolean}}
+      responses: {'200': {description: Paginated products}}
+  /products/{slug}:
+    get:
+      summary: Get an active product and its variants
+      parameters: [{in: path, name: slug, required: true, schema: {type: string}}]
+      responses: {'200': {description: Product}, '404': {description: Not found}}
+  /cart:
+    get:
+      security: [{BearerAuth: []}]
+      summary: Get the signed-in customer's cart
+      responses: {'200': {description: Cart}}
+  /cart/items:
+    post:
+      security: [{BearerAuth: []}]
+      summary: Add a variant to the cart
+      responses: {'201': {description: Added}, '409': {description: Stock unavailable}}
+  /cart/items/{id}:
+    patch:
+      security: [{BearerAuth: []}]
+      summary: Set cart item quantity; zero removes it
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated}, '409': {description: Stock unavailable}}
+    delete:
+      security: [{BearerAuth: []}]
+      summary: Remove a cart item
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Removed}}
+  /coupons/validate:
+    post:
+      security: [{BearerAuth: []}]
+      summary: Validate a coupon against current cart subtotal
+      responses: {'200': {description: Discount calculation}, '400': {description: Invalid coupon}}
+  /checkout:
+    post:
+      security: [{BearerAuth: []}]
+      summary: Transactional checkout with authoritative pricing, conditional stock decrement and idempotency key
+      responses: {'201': {description: Order created}, '200': {description: Idempotent replay}, '402': {description: Mock payment declined}, '409': {description: Stock conflict or idempotency key reuse}}
+  /orders:
+    get:
+      security: [{BearerAuth: []}]
+      summary: Customer order history; administrators can view all orders
+      responses: {'200': {description: Orders}}
+  /orders/{id}:
+    get:
+      security: [{BearerAuth: []}]
+      summary: Get an order owned by the customer or any order as administrator
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Order}, '404': {description: Not found}}
+  /orders/{id}/cancel:
+    post:
+      security: [{BearerAuth: []}]
+      summary: Cancel an eligible customer order and restore stock exactly once
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Cancelled; mock paid payment is marked refunded}, '409': {description: Order is no longer cancellable}}
+  /admin/overview:
+    get:
+      security: [{BearerAuth: []}]
+      summary: Dashboard counts and paid order value
+      responses: {'200': {description: Metrics}, '403': {description: Forbidden}}
+  /admin/products:
+    get:
+      security: [{BearerAuth: []}]
+      summary: List active and inactive products with variants
+      responses: {'200': {description: Product catalogue}}
+    post:
+      security: [{BearerAuth: []}]
+      summary: Create a product and its initial variants
+      responses: {'201': {description: Created}, '400': {description: Validation error}}
+  /admin/products/{id}:
+    patch:
+      security: [{BearerAuth: []}]
+      summary: Update product details or activation state
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated product}}
+    delete:
+      security: [{BearerAuth: []}]
+      summary: Deactivate a product without deleting order history
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deactivated}}
+  /admin/products/{id}/variants:
+    put:
+      security: [{BearerAuth: []}]
+      summary: Replace a product's variant set and record stock changes
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated variants}, '409': {description: Variant has references or inventory history}}
+  /admin/variants/{id}/stock:
+    patch:
+      security: [{BearerAuth: []}]
+      summary: Set variant stock and record an inventory movement
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Stock updated}}
+  /admin/orders/{id}/status:
+    patch:
+      security: [{BearerAuth: []}]
+      summary: Apply an allowed order status transition; cancellation restores stock
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated order}, '409': {description: Invalid transition or concurrent update}}
+  /admin/customers:
+    get:
+      security: [{BearerAuth: []}]
+      summary: List customers and order counts
+      responses: {'200': {description: Customers}}
+  /admin/customers/{id}:
+    get:
+      security: [{BearerAuth: []}]
+      summary: View customer profile and order history
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Customer details and orders}, '404': {description: Not found}}
+  /admin/inventory:
+    get:
+      security: [{BearerAuth: []}]
+      summary: List variant inventory and product labels
+      responses: {'200': {description: Inventory}}
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

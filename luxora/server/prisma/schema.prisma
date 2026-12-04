@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+enum PaymentMethod {
+  UPI
+  CARD
+  COD
+}
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+model User {
+  id String @id @default(cuid())
+  name String
+  email String @unique
+  passwordHash String
+  role Role @default(CUSTOMER)
+  phone String?
+  createdAt DateTime @default(now())
+  addresses Address[]
+  orders Order[]
+  cart Cart?
+  giftVouchers GiftVoucher[]
+}
+model Address {
+  id String @id @default(cuid())
+  userId String
+  fullName String
+  phone String
+  line1 String
+  line2 String?
+  city String
+  state String
+  postalCode String
+  country String @default("India")
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+}
+model Category {
+  id String @id @default(cuid())
+  name String @unique
+  slug String @unique
+  products Product[]
+}
+model Product {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  description String
+  pricePaise Int
+  compareAtPaise Int?
+  imageUrl String
+  galleryUrls String[] @default([])
+  rating Float @default(4.7)
+  reviewCount Int @default(0)
+  fabric String?
+  careInstructions String?
+  active Boolean @default(true)
+  featured Boolean @default(false)
+  categoryId String
+  category Category @relation(fields:[categoryId], references:[id])
+  variants ProductVariant[]
+  createdAt DateTime @default(now())
+  @@index([categoryId, active])
+  @@index([active, featured])
+}
+model ProductVariant {
+  id String @id @default(cuid())
+  productId String
+  sku String @unique
+  size String
+  color String
+  stock Int @default(0)
+  product Product @relation(fields:[productId], references:[id], onDelete:Cascade)
+  movements InventoryMovement[]
+  cartItems CartItem[]
+  @@index([productId])
+}
+model Cart {
+  id String @id @default(cuid())
+  userId String @unique
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  items CartItem[]
+  updatedAt DateTime @updatedAt
+}
+model CartItem {
+  id String @id @default(cuid())
+  cartId String
+  variantId String
+  quantity Int
+  cart Cart @relation(fields:[cartId], references:[id], onDelete:Cascade)
+  variant ProductVariant @relation(fields:[variantId], references:[id])
+  @@unique([cartId, variantId])
+}
+model Coupon {
+  id String @id @default(cuid())
+  code String @unique
+  type DiscountType
+  value Int
+  minSubtotalPaise Int @default(0)
+  maxDiscountPaise Int?
+  usageLimit Int?
+  usageCount Int @default(0)
+  startsAt DateTime?
+  endsAt DateTime?
+  active Boolean @default(true)
+}
+model Order {
+  id String @id @default(cuid())
+  orderNumber String @unique
+  idempotencyKey String @unique
+  userId String
+  user User @relation(fields:[userId], references:[id])
+  status OrderStatus @default(PENDING)
+  subtotalPaise Int
+  discountPaise Int
+  shippingPaise Int
+  totalPaise Int
+  couponCode String?
+  addressSnapshot Json
+  items OrderItem[]
+  payment Payment?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+model OrderItem {
+  id String @id @default(cuid())
+  orderId String
+  productName String
+  imageUrl String?
+  sku String
+  size String
+  color String
+  unitPricePaise Int
+  quantity Int
+  order Order @relation(fields:[orderId], references:[id], onDelete:Cascade)
+}
+model Payment {
+  id String @id @default(cuid())
+  orderId String @unique
+  method PaymentMethod
+  status PaymentStatus
+  reference String?
+  order Order @relation(fields:[orderId], references:[id], onDelete:Cascade)
+}
+model InventoryMovement {
+  id String @id @default(cuid())
+  variantId String
+  delta Int
+  reason String
+  orderId String?
+  createdAt DateTime @default(now())
+  variant ProductVariant @relation(fields:[variantId], references:[id])
+}
+
+model GiftVoucher {
+  id String @id @default(cuid())
+  code String @unique
+  amountPaise Int
+  purchaserId String
+  purchaser User @relation(fields:[purchaserId], references:[id])
+  recipientName String
+  recipientEmail String
+  message String?
+  status String @default("ACTIVE")
+  createdAt DateTime @default(now())
+  @@index([purchaserId, createdAt])
+}
