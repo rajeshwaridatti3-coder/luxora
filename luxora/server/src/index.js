@@ -10,6 +10,7 @@ import { db, signToken, hashPassword, verifyPassword, auth, admin, asyncHandler,
 
 if(!process.env.JWT_ACCESS_SECRET || (process.env.NODE_ENV==="production" && process.env.JWT_ACCESS_SECRET.length<32))throw new Error("JWT_ACCESS_SECRET must be configured with at least 32 characters.");
 const app=express();
+app.set("trust proxy", 1);
 app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"img-src":["'self'","data:","https://images.unsplash.com"],"style-src":["'self'","'unsafe-inline'","https://fonts.googleapis.com"],"script-src":["'self'"],"font-src":["'self'","data:","https://fonts.gstatic.com"]}}}));
 app.use(cors({origin:(process.env.CLIENT_URL||"http://localhost:5173").split(","),credentials:true}));
 app.use(express.json({limit:"1mb"}));
